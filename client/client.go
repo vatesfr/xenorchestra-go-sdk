@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v3"
@@ -26,6 +27,10 @@ const (
 	// Maximum message size allowed from peer.
 	MaxMessageSize = 4096
 	PongWait       = 60 * time.Second
+
+	// tokenRevokeTimeout bounds the token.delete call made on Close so that an
+	// unresponsive server cannot block it forever.
+	tokenRevokeTimeout = 30 * time.Second
 )
 
 type RetryMode int
@@ -151,6 +156,14 @@ type XOClient interface {
 
 	GetBond(bondReq Bond) (*Bond, error)
 	GetBonds(bondReq Bond) ([]Bond, error)
+
+	// Close releases the websocket connection and its reader goroutine, and
+	// revokes the authentication token if it was created by the client
+	// (username/password authentication). The client must not be used after.
+	Close() error
+	// IsClosed reports whether the websocket connection has ended, either
+	// because Close was called or because the server closed it.
+	IsClosed() bool
 }
 
 type Client struct {
@@ -160,6 +173,15 @@ type Client struct {
 	httpClient   http.Client
 	restApiURL   *url.URL
 	logger       *slog.Logger
+
+	// createdToken is the token created by NewClient on username/password
+	// authentication; it is revoked on Close. Empty when the user provided it.
+	createdToken string
+	closeOnce    sync.Once
+	closeErr     error
+	// disconnected is closed when the websocket connection ends, whether by
+	// Close or by the server. Nil when the client was not built by NewClient.
+	disconnected <-chan struct{}
 }
 
 type RefreshComparison interface {
@@ -342,7 +364,43 @@ func NewClientWithLogger(config Config, logger *slog.Logger) (XOClient, error) {
 		httpClient:   httpClient,
 		restApiURL:   restApiURL,
 		logger:       logger,
+		createdToken: createdToken,
+		disconnected: c.DisconnectNotify(),
 	}, nil
+}
+
+// IsClosed reports whether the websocket connection of the client has ended,
+// either because Close was called or because the server closed it. A closed
+// client cannot make JSON-RPC calls anymore and should be replaced.
+func (c *Client) IsClosed() bool {
+	if c.disconnected == nil {
+		return false
+	}
+	select {
+	case <-c.disconnected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Close implements XOClient. It is safe to call multiple times; only the
+// first call has an effect and later calls return the same error.
+func (c *Client) Close() error {
+	c.closeOnce.Do(func() {
+		var revokeErr error
+		if c.createdToken != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), tokenRevokeTimeout)
+			revokeErr = c.rpc.Call(ctx, "token.delete", map[string]interface{}{"token": c.createdToken}, nil)
+			cancel()
+			if revokeErr != nil {
+				revokeErr = fmt.Errorf("failed to revoke authentication token: %w", revokeErr)
+			}
+		}
+		c.httpClient.CloseIdleConnections()
+		c.closeErr = errors.Join(revokeErr, c.rpc.Close())
+	})
+	return c.closeErr
 }
 
 // SetLogger sets the logger for the client. Useful for tests to redirect logs.
