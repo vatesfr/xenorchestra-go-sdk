@@ -99,5 +99,5 @@ func (s *LazyService) Call(method string, params map[string]any, result any, log
 		return fmt.Errorf("failed to initialize v1 client for JSON-RPC call to %s: %w", method, s.initErr)
 	}
 
-	return s.Call(method, params, result, logContext...)
+	return s.Service.Call(method, params, result, logContext...)
 }
