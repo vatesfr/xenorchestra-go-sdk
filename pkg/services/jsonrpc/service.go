@@ -1,8 +1,8 @@
 package jsonrpc
 
 import (
+	"errors"
 	"fmt"
-	"sync"
 
 	v1 "github.com/vatesfr/xenorchestra-go-sdk/client"
 	"github.com/vatesfr/xenorchestra-go-sdk/internal/common/logger"
@@ -19,9 +19,7 @@ type Service struct {
 // LazyService defers v1 client initialization until the first Call().
 type LazyService struct {
 	Service
-	factoryOnce sync.Once
-	factory     func() (*v1.Client, error)
-	initErr     error
+	factory func() (*v1.Client, error)
 }
 
 // New creates a JSONRPC service with an already-initialized v1 client.
@@ -32,8 +30,9 @@ func New(client *v1.Client, log *logger.Logger) library.JSONRPC {
 	}
 }
 
-// NewLazy creates a JSONRPC service that initializes the v1 client lazily
-// on first Call(). The factory function will be called at most once, thread-safely.
+// NewLazy creates a JSONRPC service that gets the v1 client from factory on
+// every Call(). The factory is responsible for initializing the client lazily
+// and caching it, which lets its owner close and reopen the connection.
 func NewLazy(factory func() (*v1.Client, error), log *logger.Logger) library.JSONRPC {
 	return &LazyService{
 		Service: Service{
@@ -83,21 +82,21 @@ func (s *Service) ValidateResult(result bool, operation string, logContext ...za
 }
 
 // Call implements library.JSONRPC interface for LazyService.
-// It lazily initializes the v1 client on first call.
+// It gets the v1 client from the factory, initializing it if needed.
 func (s *LazyService) Call(method string, params map[string]any, result any, logContext ...zap.Field) error {
-	// Initialize client lazily on first call
-	s.factoryOnce.Do(func() {
-		s.client, s.initErr = s.factory()
-	})
-
-	if s.initErr != nil {
+	client, err := s.factory()
+	if err == nil && client == nil {
+		err = errors.New("no v1 client available")
+	}
+	if err != nil {
 		s.log.Error("Failed to initialize v1 client",
 			append([]zap.Field{
 				zap.String("method", method),
-				zap.Error(s.initErr),
+				zap.Error(err),
 			}, logContext...)...)
-		return fmt.Errorf("failed to initialize v1 client for JSON-RPC call to %s: %w", method, s.initErr)
+		return fmt.Errorf("failed to initialize v1 client for JSON-RPC call to %s: %w", method, err)
 	}
 
-	return s.Service.Call(method, params, result, logContext...)
+	svc := Service{client: client, log: s.log}
+	return svc.Call(method, params, result, logContext...)
 }

@@ -46,16 +46,18 @@ type XOClient struct {
 	// JSON-RPC calls are made. This allows v2 client creation without requiring
 	// an active XOA connection at initialization time.
 	// This also avoid to open a websocket connection if the user only uses REST API.
-	v1InitOnce sync.Once // Mutex to initialize v1 client once
-	v1InitErr  error
-	v1Config   v1.Config
-	v1Client   v1.XOClient
+	// v1Mu guards v1Client. The v1 client is opened on first use and released
+	// by Close, after which the next use opens a new one.
+	v1Mu     sync.Mutex
+	v1Config v1.Config
+	v1Client *v1.Client
 	// Internal JSON-RPC service, we won't expose it to the user.
 	// The purpose of this service is to provide a common interface for the
 	// JSON-RPC calls, and to handle the errors and logging. When the REST
 	// API will be fully released, this service will be removed. FYI, this
 	// is only for methods that are not part of the v1 client.
 	jsonrpcSvc library.JSONRPC
+	restClient *client.Client
 	log        *logger.Logger
 }
 
@@ -118,6 +120,7 @@ func New(config *config.Config) (library.Library, error) {
 		networkService:  networkService,
 		templateService: templateService,
 		v1Config:        v1Config,
+		restClient:      client,
 		log:             log,
 	}
 
@@ -127,22 +130,27 @@ func New(config *config.Config) (library.Library, error) {
 	return xoClient, nil
 }
 
-// initV1Client initializes the v1 client lazily and thread-safely.
-// It is called at most once due to sync.Once.
+// initV1Client returns the shared v1 client, initializing it lazily and
+// thread-safely. A shared client whose connection has ended (closed by a
+// caller or by the server) is replaced by a new one. Initialization errors are
+// not kept: the next call tries again, so a long-lived client recovers once
+// XO is reachable.
 func (c *XOClient) initV1Client() (*v1.Client, error) {
-	c.v1InitOnce.Do(func() {
-		c.v1Client, c.v1InitErr = v1.NewClient(c.v1Config)
-	})
-	if c.v1InitErr != nil {
-		if c.v1InitErr != nil {
-			c.log.Error("Failed to initialize v1 client", zap.Error(c.v1InitErr))
-		}
-		return nil, c.v1InitErr
+	c.v1Mu.Lock()
+	defer c.v1Mu.Unlock()
+
+	if c.v1Client != nil && !c.v1Client.IsClosed() {
+		return c.v1Client, nil
 	}
-	if c.v1Client == nil {
-		return nil, nil
+	c.v1Client = nil
+
+	xoClient, err := v1.NewClient(c.v1Config)
+	if err != nil {
+		c.log.Error("Failed to initialize v1 client", zap.Error(err))
+		return nil, err
 	}
-	return c.v1Client.(*v1.Client), nil
+	c.v1Client = xoClient.(*v1.Client)
+	return c.v1Client, nil
 }
 
 func (c *XOClient) VM() library.VM {
@@ -185,7 +193,53 @@ func (c *XOClient) Template() library.Template {
 	return c.templateService
 }
 
+// V1Client returns the shared v1 client, or nil if it cannot be initialized.
+//
+// Deprecated: use SharedV1Client, which reports initialization errors, or
+// NewV1Client to get a client with its own lifecycle.
 func (c *XOClient) V1Client() v1.XOClient {
-	_, _ = c.initV1Client()
-	return c.v1Client
+	v1Client, err := c.SharedV1Client()
+	if err != nil {
+		return nil
+	}
+	return v1Client
+}
+
+// SharedV1Client implements library.Library. The returned client is shared by
+// every caller: closing it closes it for all of them, and the next call opens a
+// new one.
+func (c *XOClient) SharedV1Client() (v1.XOClient, error) {
+	v1Client, err := c.initV1Client()
+	if err != nil {
+		// Return an untyped nil so callers can compare the interface to nil.
+		return nil, err
+	}
+	return v1Client, nil
+}
+
+// NewV1Client implements library.Library. The returned client is owned by the
+// caller, who must Close it.
+func (c *XOClient) NewV1Client() (v1.XOClient, error) {
+	return v1.NewClient(c.v1Config)
+}
+
+// Close implements library.Library. It closes the v1 client if it was
+// initialized and resets the lazy initialization, so the next v1 use opens a
+// new connection. It also closes idle HTTP connections and flushes the logs.
+func (c *XOClient) Close() error {
+	// Only detach the shared client under the lock: closing it may wait for
+	// the token revocation, which must not block other callers meanwhile.
+	c.v1Mu.Lock()
+	shared := c.v1Client
+	c.v1Client = nil
+	c.v1Mu.Unlock()
+
+	var err error
+	if shared != nil {
+		err = shared.Close()
+	}
+
+	c.restClient.HttpClient.CloseIdleConnections()
+	c.log.Sync()
+	return err
 }
