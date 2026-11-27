@@ -38,7 +38,8 @@ func TestV1ClientLazyInitializationWithRealConnection(t *testing.T) {
 	assert.True(t, v1ClientField.IsNil(), "v1Client should not be initialized yet (should be nil)")
 
 	// Access v1Client - this should trigger lazy initialization
-	v1Client := client.V1Client()
+	v1Client, err := client.SharedV1Client()
+	require.NoError(t, err, "v1 client should initialize")
 
 	// With a real connection, v1Client should now be initialized
 	// Test a simple v1 operation
