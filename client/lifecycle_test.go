@@ -26,6 +26,7 @@ type fakeXO struct {
 	mu            sync.Mutex
 	calls         []string
 	deletedTokens []string
+	conns         []*jsonrpc2.Conn
 	disconnected  chan struct{}
 }
 
@@ -43,6 +44,9 @@ func newFakeXO(t *testing.T) *fakeXO {
 		}
 		conn := jsonrpc2.NewConn(context.Background(), websocket.NewObjectStream(ws),
 			jsonrpc2.HandlerWithError(f.handle))
+		f.mu.Lock()
+		f.conns = append(f.conns, conn)
+		f.mu.Unlock()
 		<-conn.DisconnectNotify()
 		f.disconnected <- struct{}{}
 	}))
@@ -89,6 +93,15 @@ func (f *fakeXO) deleted() []string {
 	return append([]string(nil), f.deletedTokens...)
 }
 
+// dropConnections closes every connection from the server side.
+func (f *fakeXO) dropConnections() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, conn := range f.conns {
+		_ = conn.Close()
+	}
+}
+
 func (f *fakeXO) waitDisconnect(t *testing.T) {
 	t.Helper()
 	select {
@@ -127,5 +140,138 @@ func TestNewClient_closesConnectionWhenTokenCreateFails(t *testing.T) {
 	f.waitDisconnect(t)
 	if got := f.deleted(); len(got) != 0 {
 		t.Errorf("no token should be revoked when none was created, got %v", got)
+	}
+}
+
+func TestClose_revokesCreatedTokenAndClosesConnection(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Username = "user"
+	cfg.Password = "pass"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	f.waitDisconnect(t)
+
+	if got := f.deleted(); len(got) != 1 || got[0] != fakeCreatedToken {
+		t.Errorf("expected token %q to be revoked, got %v", fakeCreatedToken, got)
+	}
+}
+
+func TestClose_keepsUserProvidedToken(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Token = "user-token"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	f.waitDisconnect(t)
+
+	if got := f.deleted(); len(got) != 0 {
+		t.Errorf("a user provided token must not be revoked, got %v", got)
+	}
+}
+
+func TestClose_isIdempotent(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Username = "user"
+	cfg.Password = "pass"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("second Close failed: %v", err)
+	}
+	f.waitDisconnect(t)
+
+	if got := f.deleted(); len(got) != 1 {
+		t.Errorf("token should be revoked exactly once, got %v", got)
+	}
+}
+
+func TestClose_callsFailAfterClose(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Token = "user-token"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+
+	if err := c.(*Client).Call("session.signIn", map[string]interface{}{}, nil); err == nil {
+		t.Error("expected Call to fail on a closed client")
+	}
+}
+
+func TestIsClosed_afterClose(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Token = "user-token"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	if c.IsClosed() {
+		t.Fatal("a new client should not be closed")
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if !c.IsClosed() {
+		t.Error("client should be closed after Close")
+	}
+}
+
+func TestIsClosed_whenServerDropsConnection(t *testing.T) {
+	f := newFakeXO(t)
+
+	cfg := f.config()
+	cfg.Token = "user-token"
+	c, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	f.dropConnections()
+	f.waitDisconnect(t)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for !c.IsClosed() {
+		if time.Now().After(deadline) {
+			t.Fatal("client should be closed once the server dropped the connection")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestIsClosed_falseForClientNotBuiltByNewClient(t *testing.T) {
+	c := Client{rpc: jsonRPCFail{}}
+	if c.IsClosed() {
+		t.Error("IsClosed should be false without a tracked connection")
 	}
 }
