@@ -42,6 +42,7 @@ func TestHostCompare(t *testing.T) {
 }
 
 func TestGetHostByName(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 	if err != nil {
 		t.Fatalf("failed to create client with error: %v", err)
@@ -61,6 +62,7 @@ func TestGetHostByName(t *testing.T) {
 }
 
 func TestGetSortedHosts(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 	if err != nil {
 		t.Fatalf("failed to create client with error: %v", err)

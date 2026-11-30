@@ -59,6 +59,7 @@ func TestStorageRepositoryCompare(t *testing.T) {
 }
 
 func TestGetStorageRepositoryByNameLabel(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {

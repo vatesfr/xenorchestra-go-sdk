@@ -67,6 +67,13 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+func requireIntegrationTestEnv(t *testing.T) {
+	t.Helper()
+	if !hasIntegrationTestEnv() {
+		t.Skip("requires the XO v1 integration test environment")
+	}
+}
+
 func hasIntegrationTestEnv() bool {
 	_, hasToken := os.LookupEnv("XOA_TOKEN")
 	_, hasUser := os.LookupEnv("XOA_USER")

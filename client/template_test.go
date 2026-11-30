@@ -5,6 +5,7 @@ import (
 )
 
 func TestGetTemplate(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	tests := []struct {
 		templateName string
 		template     Template

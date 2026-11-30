@@ -46,6 +46,7 @@ var testResourceSet = ResourceSet{
 // }
 
 func TestGetResourceSet(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {

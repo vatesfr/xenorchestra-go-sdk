@@ -5,6 +5,7 @@ import (
 )
 
 func TestGetPIFByDevice(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestGetVmDisks(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {
@@ -47,6 +48,7 @@ func validateDisk(disk Disk) bool {
 }
 
 func TestCreateDiskAndDeleteDisk(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {
@@ -90,6 +92,7 @@ func TestCreateDiskAndDeleteDisk(t *testing.T) {
 }
 
 func TestDisconnectDiskAndConnectDisk(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {

@@ -37,6 +37,7 @@ func TestPoolCompare(t *testing.T) {
 }
 
 func TestGetPoolByName(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {
