@@ -22,25 +22,44 @@ import (
 	"github.com/sourcegraph/jsonrpc2/websocket"
 )
 
-// sanitizeParams removes or obfuscates sensitive information from the parameters
-func sanitizeParams(params interface{}) map[string]interface{} {
-	sanitizedParams := make(map[string]interface{})
-	for k, v := range params.(map[string]interface{}) {
-		switch k {
-		case "password":
-			sanitizedParams[k] = "****"
-		default:
-			sanitizedParams[k] = v
-		}
-	}
-	return sanitizedParams
-}
-
 const (
 	// Maximum message size allowed from peer.
 	MaxMessageSize = 4096
 	PongWait       = 60 * time.Second
 )
+
+type RetryMode int
+
+const (
+	None RetryMode = iota // specifies that no retries will be made
+	// Specifies that exponential backoff will be used for certain retryable errors. When
+	// a guest is booting there is the potential for a race condition if the given action
+	// relies on the existence of a PV driver (unplugging / plugging a device). This open
+	// allows the provider to retry these errors until the guest is initialized.
+	Backoff
+)
+
+var dialer = gorillawebsocket.Dialer{
+	ReadBufferSize:  MaxMessageSize,
+	WriteBufferSize: MaxMessageSize,
+}
+
+var (
+	retryModeMap = map[string]RetryMode{
+		"none":    None,
+		"backoff": Backoff,
+	}
+)
+
+type Config struct {
+	Url                string
+	Username           string
+	Password           string //gosec:disable G117 // use token-based authentication, keeping for backward compatibility
+	Token              string
+	InsecureSkipVerify bool
+	RetryMode          RetryMode
+	RetryMaxTime       time.Duration
+}
 
 type XOClient interface {
 	GetObjectsWithTags(tags []string) ([]Object, error)
@@ -148,38 +167,20 @@ type Client struct {
 	logger       *slog.Logger
 }
 
-type RetryMode int
-
-const (
-	None RetryMode = iota // specifies that no retries will be made
-	// Specifies that exponential backoff will be used for certain retryable errors. When
-	// a guest is booting there is the potential for a race condition if the given action
-	// relies on the existence of a PV driver (unplugging / plugging a device). This open
-	// allows the provider to retry these errors until the guest is initialized.
-	Backoff
-)
-
-type Config struct {
-	Url                string
-	Username           string
-	Password           string //gosec:disable G117 // use token-based authentication, keeping for backward compatibility
-	Token              string
-	InsecureSkipVerify bool
-	RetryMode          RetryMode
-	RetryMaxTime       time.Duration
+type RefreshComparison interface {
+	Propagated(obj interface{}) bool
 }
 
-var dialer = gorillawebsocket.Dialer{
-	ReadBufferSize:  MaxMessageSize,
-	WriteBufferSize: MaxMessageSize,
+type XoObject interface {
+	Compare(obj interface{}) bool
 }
 
-var (
-	retryModeMap = map[string]RetryMode{
-		"none":    None,
-		"backoff": Backoff,
-	}
-)
+type handler struct{}
+
+type signInResponse struct {
+	Email string `json:"email,omitempty"`
+	Id    string `json:"id,omitempty"`
+}
 
 func GetConfigFromEnv() Config {
 	var wsURL string
@@ -398,14 +399,6 @@ func (c *Client) Call(method string, params, result interface{}) error {
 	return backoff.Retry(operation, bo)
 }
 
-type RefreshComparison interface {
-	Propagated(obj interface{}) bool
-}
-
-type XoObject interface {
-	Compare(obj interface{}) bool
-}
-
 func (c *Client) getObjectTypeFilter(obj XoObject) map[string]interface{} {
 	xoApiType := ""
 	switch t := obj.(type) {
@@ -486,16 +479,23 @@ func (c *Client) FindFromGetAllObjects(obj XoObject) (interface{}, error) {
 	return objs.Interface(), nil
 }
 
-type handler struct{}
-
 func (h *handler) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
 	// We do not react to json rpc notifications and are only acting as a client.
 	// So there is no need to handle these callbacks.
 }
 
-type signInResponse struct {
-	Email string `json:"email,omitempty"`
-	Id    string `json:"id,omitempty"`
+// sanitizeParams removes or obfuscates sensitive information from the parameters
+func sanitizeParams(params interface{}) map[string]interface{} {
+	sanitizedParams := make(map[string]interface{})
+	for k, v := range params.(map[string]interface{}) {
+		switch k {
+		case "password":
+			sanitizedParams[k] = "****"
+		default:
+			sanitizedParams[k] = v
+		}
+	}
+	return sanitizedParams
 }
 
 // This function must be used after a successful JSONRPC websocket request
