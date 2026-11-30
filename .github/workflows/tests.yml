@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   unit-test:
-    name: Unit Tests (v2-only)
+    name: Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -33,8 +33,8 @@ jobs:
         with:
           go-version-file: 'go.mod'
 
-      - name: Run Unit Tests # Run only on v2 pkg
-        run: go test -json ./v2 ./v2/client ./pkg/... ./internal/... > unit-testresults.json
+      - name: Run Unit Tests # v1 integration tests skip themselves without the XOA_* environment
+        run: go test -race -json ./client ./v2 ./v2/client ./pkg/... ./internal/... > unit-testresults.json
 
       - uses: actions/upload-artifact@v7 # upload test results
         if: ${{ !cancelled() }} # run this step even if previous step failed
