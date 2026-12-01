@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-test:
-    name: Unit Tests
+  unit-test-v1:
+    name: Unit Tests (v1)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -33,14 +33,37 @@ jobs:
         with:
           go-version-file: 'go.mod'
 
-      - name: Run Unit Tests # v1 integration tests skip themselves without the XOA_* environment
-        run: go test -race -json ./client ./v2 ./v2/client ./pkg/... ./internal/... > unit-testresults.json
+      - name: Run Unit Tests # integration tests skip themselves without the XOA_* environment
+        run: go test -race -json ./client > unit-v1-testresults.json
 
       - uses: actions/upload-artifact@v7 # upload test results
         if: ${{ !cancelled() }} # run this step even if previous step failed
         with:
           name: test-results
-          path: unit-testresults.json
+          path: unit-v1-testresults.json
+
+  unit-test-v2:
+    name: Unit Tests (v2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Run Unit Tests
+        run: go test -race -json ./v2 ./v2/client ./pkg/... ./internal/... > unit-v2-testresults.json
+
+      - uses: actions/upload-artifact@v7 # upload test results
+        if: ${{ !cancelled() }} # run this step even if previous step failed
+        with:
+          name: test-results
+          path: unit-v2-testresults.json
 
   sanity-test:
     name: Sanity Tests (v2-only integration tests)
@@ -90,7 +113,7 @@ jobs:
 
   test-report:
     name: Test Report
-    needs: [unit-test, sanity-test]
+    needs: [unit-test-v1, unit-test-v2, sanity-test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
