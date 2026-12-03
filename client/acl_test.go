@@ -6,6 +6,7 @@ import (
 )
 
 func TestCreateAclAndDeleteAcl(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	expectedAcl := Acl{
@@ -44,6 +45,7 @@ func TestCreateAclAndDeleteAcl(t *testing.T) {
 }
 
 func TestGetAcl(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	expectedAcl := Acl{

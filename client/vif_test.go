@@ -5,6 +5,7 @@ import (
 )
 
 func TestGetVIFs(t *testing.T) {
+	requireIntegrationTestEnv(t)
 
 	c, err := NewClient(GetConfigFromEnv())
 
@@ -45,6 +46,7 @@ func TestGetVIFs(t *testing.T) {
 }
 
 func TestGetVIF(t *testing.T) {
+	requireIntegrationTestEnv(t)
 
 	c, err := NewClient(GetConfigFromEnv())
 
@@ -73,6 +75,7 @@ func TestGetVIF(t *testing.T) {
 }
 
 func TestCreateVIF_DeleteVIF(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {

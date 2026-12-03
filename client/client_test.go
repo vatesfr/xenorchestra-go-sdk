@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"testing"
 
@@ -37,6 +38,7 @@ func TestCall_withJsonRPC2Error(t *testing.T) {
 	var expectedErrMsg = fmt.Sprintf(`jsonrpc2: code %d message: %s: %s`, rpcCode, msg, jsonRpcErr)
 	var data json.RawMessage = []byte(jsonRpcErr)
 	c := Client{
+		logger: slog.New(slog.DiscardHandler),
 		rpc: jsonRPCFail{
 			err: &jsonrpc2.Error{
 				Data:    &data,
@@ -66,6 +68,7 @@ func TestCall_withJsonRPC2ErrorWithNilData(t *testing.T) {
 	msg := "invalid parameters"
 	var expectedErrMsg = fmt.Sprintf(`jsonrpc2: code %d message: %s`, rpcCode, msg)
 	c := Client{
+		logger: slog.New(slog.DiscardHandler),
 		rpc: jsonRPCFail{
 			err: &jsonrpc2.Error{
 				Data:    nil,
@@ -93,6 +96,7 @@ func TestCall_withJsonRPC2ErrorWithNilData(t *testing.T) {
 func TestCall_withNonJsonRPC2Error(t *testing.T) {
 	expectedErr := errors.New("This is not a jsonrpc2 error")
 	c := Client{
+		logger: slog.New(slog.DiscardHandler),
 		rpc: jsonRPCFail{
 			err: expectedErr,
 		},
@@ -144,7 +148,7 @@ func Test_convertWebsocketURLToRestApi(t *testing.T) {
 		{
 			inputURL:    "ftp://example.com",
 			expectedURL: nil,
-			err: fmt.Errorf("expected `%s` to begin with ws in order to munge the URL to its http/https equivalent\n",
+			err: fmt.Errorf("expected `%s` to begin with ws in order to munge the URL to its http/https equivalent",
 				"ftp://example.com"),
 		},
 	}

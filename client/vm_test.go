@@ -301,9 +301,7 @@ func TestShareFieldMarshalling(t *testing.T) {
 
 // This integration test requires a real XO JSON-RPC endpoint, not xo-api-sim.
 func TestCreateVmDisklessCloudConfig(t *testing.T) {
-	if !hasIntegrationTestEnv() {
-		t.Skip("requires the XO v1 integration test environment")
-	}
+	requireIntegrationTestEnv(t)
 
 	c, err := NewClient(GetConfigFromEnv())
 	require.NoError(t, err)
@@ -368,6 +366,7 @@ func TestCreateVmDisklessCloudConfig(t *testing.T) {
 }
 
 func TestUpdateVmWithUpdatesThatRequireHalt(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 	if err != nil {
 		t.Fatalf("failed to create client with error: %v", err)

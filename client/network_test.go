@@ -62,6 +62,7 @@ func TestNetworkCompare(t *testing.T) {
 }
 
 func TestGetNetwork(t *testing.T) {
+	requireIntegrationTestEnv(t)
 	c, err := NewClient(GetConfigFromEnv())
 
 	if err != nil {
