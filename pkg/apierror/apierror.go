@@ -1,5 +1,5 @@
 // Package apierror defines the error returned by the v2 client when the Xen
-// Orchestra REST API answers with a non-2xx status.
+// Orchestra REST API answers with a non-2xx status, and ErrEmptyID.
 //
 // Callers inspect it with errors.As (or the As helper) instead of parsing the
 // error text:
@@ -20,6 +20,11 @@ import (
 
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 )
+
+// ErrEmptyID is returned, before any request is sent, when a resource id given
+// as a string is empty: it would otherwise make the request hit the
+// collection path. Match it with errors.Is.
+var ErrEmptyID = errors.New("resource id cannot be empty")
 
 // Error is a non-2xx answer of the Xen Orchestra REST API.
 type Error struct {

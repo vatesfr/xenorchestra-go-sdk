@@ -7,6 +7,7 @@ import (
 	"github.com/gofrs/uuid"
 	"github.com/vatesfr/xenorchestra-go-sdk/internal/common/core"
 	"github.com/vatesfr/xenorchestra-go-sdk/internal/common/logger"
+	"github.com/vatesfr/xenorchestra-go-sdk/pkg/apierror"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 	"github.com/vatesfr/xenorchestra-go-sdk/v2/client"
 	"go.uber.org/zap"
@@ -35,7 +36,7 @@ func (t *Tagger) AddS(ctx context.Context, id string, tag string) error {
 		return fmt.Errorf("tag cannot be empty")
 	}
 	if id == "" {
-		return fmt.Errorf("resource id cannot be empty")
+		return apierror.ErrEmptyID
 	}
 
 	path := core.NewPathBuilder().Resource(t.resourceType.Path()).IDString(id).Resource("tags").IDString(tag).Build()
@@ -60,7 +61,7 @@ func (t *Tagger) RemoveS(ctx context.Context, id string, tag string) error {
 		return fmt.Errorf("tag cannot be empty")
 	}
 	if id == "" {
-		return fmt.Errorf("resource id cannot be empty")
+		return apierror.ErrEmptyID
 	}
 
 	path := core.NewPathBuilder().Resource(t.resourceType.Path()).IDString(id).Resource("tags").IDString(tag).Build()
