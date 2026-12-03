@@ -20,6 +20,7 @@ import (
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/sr"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/task"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/template"
+	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/user"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/vbd"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/vdi"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/services/vm"
@@ -38,6 +39,7 @@ type XOClient struct {
 	srService       library.SR
 	networkService  library.Network
 	templateService library.Template
+	userService     library.User
 	// We can provide access to the v1 client directly, allowing users to:
 	// 1. Access v1 functionality without initializing a separate client
 	// 2. Use v2 features while maintaining backward compatibility
@@ -107,6 +109,7 @@ func New(config *config.Config) (library.Library, error) {
 	srService := sr.New(client, taskService, log)
 	networkService := network.New(client, taskService, poolService, log)
 	templateService := template.New(client, log)
+	userService := user.New(client, log)
 
 	xoClient := &XOClient{
 		vmService:       vm.New(client, taskService, poolService, log),
@@ -119,6 +122,7 @@ func New(config *config.Config) (library.Library, error) {
 		srService:       srService,
 		networkService:  networkService,
 		templateService: templateService,
+		userService:     userService,
 		v1Config:        v1Config,
 		restClient:      client,
 		log:             log,
@@ -191,6 +195,10 @@ func (c *XOClient) Network() library.Network {
 
 func (c *XOClient) Template() library.Template {
 	return c.templateService
+}
+
+func (c *XOClient) User() library.User {
+	return c.userService
 }
 
 // V1Client returns the shared v1 client, or nil if it cannot be initialized.

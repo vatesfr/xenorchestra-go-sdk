@@ -14,6 +14,7 @@ const (
 	ResourceTypeSR         ResourceType = "SR"
 	ResourceTypeNetwork    ResourceType = "network"
 	ResourceTypeVMTemplate ResourceType = "VM-template"
+	ResourceTypeUser       ResourceType = "user"
 )
 
 var resourceTypePathMap = map[ResourceType]string{
@@ -26,6 +27,7 @@ var resourceTypePathMap = map[ResourceType]string{
 	ResourceTypeSR:         "srs",
 	ResourceTypeNetwork:    "networks",
 	ResourceTypeVMTemplate: "vm-templates",
+	ResourceTypeUser:       "users",
 }
 
 // Path returns the API path segment corresponding to the resource type.

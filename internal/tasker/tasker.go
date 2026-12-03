@@ -2,11 +2,11 @@ package tasker
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/gofrs/uuid"
 	"github.com/vatesfr/xenorchestra-go-sdk/internal/common/core"
 	"github.com/vatesfr/xenorchestra-go-sdk/internal/common/logger"
+	"github.com/vatesfr/xenorchestra-go-sdk/pkg/apierror"
 	"github.com/vatesfr/xenorchestra-go-sdk/pkg/payloads"
 	"github.com/vatesfr/xenorchestra-go-sdk/v2/client"
 	"go.uber.org/zap"
@@ -34,7 +34,7 @@ func GetTasksS(
 	filter string,
 ) ([]*payloads.Task, error) {
 	if id == "" {
-		return nil, fmt.Errorf("resource id cannot be empty")
+		return nil, apierror.ErrEmptyID
 	}
 	path := core.NewPathBuilder().Resource(resourceType.Path()).IDString(id).Resource("tasks").Build()
 
